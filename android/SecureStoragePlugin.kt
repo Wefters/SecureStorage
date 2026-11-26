@@ -14,8 +14,13 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 
+/**
+ * Stores secrets encrypted with AES-GCM under a key held in the Android Keystore. Only the ciphertext is
+ * written to private shared preferences, under a hash of the key name.
+ */
 class SecureStoragePlugin(context: Context, dispatcher: BridgeDispatcher) : WefterPlugin(context, dispatcher) {
 
+    /** Encrypts `value` and stores it under `key`. */
     @WefterMethod
     fun set(payload: JSONObject, callback: (Result<Any>) -> Unit) {
         val key = validateKey(payload, callback) ?: return
@@ -45,6 +50,7 @@ class SecureStoragePlugin(context: Context, dispatcher: BridgeDispatcher) : Weft
         }
     }
 
+    /** Reads and decrypts the value stored under `key`; `null` when there is none. */
     @WefterMethod
     fun get(payload: JSONObject, callback: (Result<Any>) -> Unit) {
         val key = validateKey(payload, callback) ?: return
@@ -65,6 +71,7 @@ class SecureStoragePlugin(context: Context, dispatcher: BridgeDispatcher) : Weft
         }
     }
 
+    /** Deletes the value stored under `key`. A missing key is not an error. */
     @WefterMethod
     fun remove(payload: JSONObject, callback: (Result<Any>) -> Unit) {
         val key = validateKey(payload, callback) ?: return
@@ -80,6 +87,11 @@ class SecureStoragePlugin(context: Context, dispatcher: BridgeDispatcher) : Weft
         }
     }
 
+    /**
+     * The trimmed `key` from the payload, or `null` after rejecting the call when it is missing, empty or
+     * too
+     * long.
+     */
     private fun validateKey(payload: JSONObject, callback: (Result<Any>) -> Unit): String? {
         val key = payload.optString("key", "").trim()
 
@@ -94,9 +106,11 @@ class SecureStoragePlugin(context: Context, dispatcher: BridgeDispatcher) : Weft
         return key
     }
 
+    /** The private preferences file that holds the encrypted values. */
     private fun prefs(): SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /** The Keystore AES key, created on first use. It never leaves the Keystore. */
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
 
@@ -119,11 +133,13 @@ class SecureStoragePlugin(context: Context, dispatcher: BridgeDispatcher) : Weft
         return keyGenerator.generateKey()
     }
 
+    /** Preference name for `key`: its SHA-256 hash, so key names are not stored in plain text. */
     private fun storageKey(key: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
         return Base64.encodeToString(digest, Base64.NO_WRAP or Base64.URL_SAFE)
     }
 
+    /** Encrypts text with a fresh IV and returns the IV and ciphertext together, Base64-encoded. */
     private fun encrypt(plainText: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
@@ -131,6 +147,7 @@ class SecureStoragePlugin(context: Context, dispatcher: BridgeDispatcher) : Weft
         return Base64.encodeToString(cipher.iv + cipherText, Base64.NO_WRAP)
     }
 
+    /** Reverses [encrypt]. */
     private fun decrypt(encoded: String): String {
         val combined = Base64.decode(encoded, Base64.NO_WRAP)
         val iv = combined.copyOfRange(0, GCM_IV_LENGTH_BYTES)

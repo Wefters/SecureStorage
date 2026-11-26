@@ -1,12 +1,15 @@
 import Foundation
 import Security
 
+/// Stores secrets as generic password items in the Keychain, readable only while the device is unlocked
+/// and never synced to other devices.
 final class SecureStoragePlugin: WefterPlugin {
 
     private let service = "dev.wefter.plugins.secure-storage"
     private let maxKeyLength = 255
     private let maxValueLength = 8192
 
+    /// Adds or updates the Keychain item for `key`.
     // @WefterMethod
     func set(payload: [String: Any], callback: @escaping (Result<Any, Error>) -> Void) throws {
         guard let key = validatedKey(payload, callback) else { return }
@@ -42,6 +45,7 @@ final class SecureStoragePlugin: WefterPlugin {
         resolve(callback, data: ["success": true])
     }
 
+    /// Reads the Keychain item for `key`; `null` when there is none.
     // @WefterMethod
     func get(payload: [String: Any], callback: @escaping (Result<Any, Error>) -> Void) throws {
         guard let key = validatedKey(payload, callback) else { return }
@@ -61,6 +65,7 @@ final class SecureStoragePlugin: WefterPlugin {
         resolve(callback, data: ["value": value])
     }
 
+    /// Deletes the Keychain item for `key`. A missing item is not an error.
     // @WefterMethod
     func remove(payload: [String: Any], callback: @escaping (Result<Any, Error>) -> Void) throws {
         guard let key = validatedKey(payload, callback) else { return }
@@ -74,6 +79,7 @@ final class SecureStoragePlugin: WefterPlugin {
         resolve(callback, data: ["success": true])
     }
 
+    /// Keychain query that identifies the item for `key` in this plugin's service.
     private func baseQuery(forKey key: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -82,6 +88,8 @@ final class SecureStoragePlugin: WefterPlugin {
         ]
     }
 
+    /// The trimmed `key` from the payload, or `nil` after rejecting the call when it is missing, empty or too
+    /// long.
     private func validatedKey(_ payload: [String: Any], _ callback: @escaping (Result<Any, Error>) -> Void) -> String? {
         guard let rawKey = payload["key"] as? String else {
             reject(callback, code: "KEY_REQUIRED", message: "A non-empty key is required.")
