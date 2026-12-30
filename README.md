@@ -4,7 +4,7 @@ Official Wefter plugin for hardware-backed encrypted key-value storage on Androi
 
 ## Features
 
-- Hardware-backed AES-256 GCM encryption on Android using Android Keystore and EncryptedSharedPreferences.
+- Hardware-backed AES-256 GCM encryption on Android using a key in the Android Keystore.
 - Secure credential isolation on iOS using Apple Keychain Services.
 - Simple asynchronous key-value API (`set`, `get`, `remove`).
 - Data remains persisted across application updates and device reboots, isolated from plain browser storage.
@@ -51,6 +51,12 @@ await SecureStorage.set({
 
 Resolves with `{ success: true }`.
 
+On iOS a value can only be read while the phone is unlocked. For a secret that [background jobs](https://github.com/Wefters/Background) use, such as an access token, pass `availableInBackground: true`; it can then be read with a locked screen too, once the phone has been unlocked since it started. Later writes keep this setting unless they pass it again.
+
+```ts
+await SecureStorage.set({ key: "auth_token", value: token, availableInBackground: true });
+```
+
 ### Retrieve and decrypt a value
 
 ```ts
@@ -65,7 +71,7 @@ if (value !== null) {
 }
 ```
 
-Returns `{ value: null }` if the key does not exist.
+Returns `{ value: null }` if the key does not exist. On iOS it rejects with `LOCKED` when the phone is locked and the value is not `availableInBackground`.
 
 ### Remove an item
 
@@ -113,15 +119,14 @@ export class SessionManager {
 
 ### Android
 
-- Uses `androidx.security.crypto.EncryptedSharedPreferences` and `MasterKey`.
-- Keys are encrypted using AES-256 SIV, and values are encrypted using AES-256 GCM.
-- Encryption keys are secured in the Android Keystore system.
+- Values are encrypted with AES-256 GCM and kept in `SharedPreferences`.
+- The encryption key is created in the Android Keystore and never leaves it.
 
 ### iOS
 
 - Uses Apple Keychain Services (`Security` framework).
 - Stores items using `kSecClassGenericPassword` with the application bundle identifier as the service domain.
-- Keys are protected under `kSecAttrAccessibleAfterFirstUnlock`.
+- Values are protected with `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, or `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` with `availableInBackground`.
 
 ## License
 
